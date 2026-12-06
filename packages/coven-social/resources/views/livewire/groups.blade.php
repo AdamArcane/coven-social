@@ -32,6 +32,12 @@
                                             <a href="{{ route('coven.groups.show', ['group' => $card['slug']]) }}" wire:navigate
                                                class="after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-calm/40">{{ $card['name'] }}</a>
                                         </h3>
+                                        @if ($card['private'])
+                                            <p class="mt-0.5 inline-flex items-center gap-1 text-xs text-ink-muted"><x-coven::icon name="lock" class="size-3.5" /> {{ __('Private') }}</p>
+                                        @endif
+                                        @if ($card['status'] === 'pending')
+                                            <p class="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-warm-text"><x-coven::icon name="clock" class="size-3.5" /> {{ __('Request sent') }}</p>
+                                        @endif
                                         @if ($card['status'] === 'active')
                                             <p class="mt-0.5 inline-flex items-center gap-1 text-xs text-calm-text"><x-coven::icon name="sprout" class="size-3.5" /> {{ __('You are a member') }}</p>
                                         @endif
@@ -43,7 +49,7 @@
                                         <button type="button" wire:click="join('{{ $card['slug'] }}')" wire:loading.attr="disabled" wire:target="join('{{ $card['slug'] }}')"
                                                 class="inline-flex items-center gap-2 rounded-full border border-line-strong px-4 py-1.5 text-sm font-medium text-ink transition-colors duration-200 hover:border-calm hover:bg-calm-soft/60 disabled:opacity-60">
                                             <x-coven::icon name="loader" class="size-4 animate-spin" wire:loading wire:target="join('{{ $card['slug'] }}')" />
-                                            {{ __('Join') }}
+                                            {{ $card['private'] ? __('Request to join') : __('Join') }}
                                         </button>
                                     </div>
                                 @endif

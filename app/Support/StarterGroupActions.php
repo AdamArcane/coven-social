@@ -48,7 +48,8 @@ final readonly class StarterGroupActions
     public function startDiscussion(Profile $profile, string $slug, array $data, string $errorKey = 'draftBody'): GroupDiscussion
     {
         return DB::transaction(function () use ($profile, $slug, $data, $errorKey): GroupDiscussion {
-            [$group] = $this->lockMembership($profile, $slug);
+            [$group, $membership] = $this->lockMembership($profile, $slug);
+            $this->guardMuted($membership, $errorKey);
 
             $post = RateLimiter::attempt('group-discussions:'.$profile->getKey(), 5, fn () => GroupDiscussion::query()->create([
                 'community_id' => $group->getKey(),
@@ -94,7 +95,8 @@ final readonly class StarterGroupActions
     public function reply(Profile $profile, string $slug, ?string $discussionId, string $body, string $errorKey = 'reply'): void
     {
         DB::transaction(function () use ($profile, $slug, $discussionId, $body, $errorKey): void {
-            [$group] = $this->lockMembership($profile, $slug);
+            [$group, $membership] = $this->lockMembership($profile, $slug);
+            $this->guardMuted($membership, $errorKey);
             $post = $discussionId === null ? null : $this->findDiscussion($group, $profile, $discussionId);
 
             if (! RateLimiter::attempt('starter-group-replies:'.$profile->getKey(), 10, fn () => StarterGroupReply::query()->create([
@@ -174,7 +176,7 @@ final readonly class StarterGroupActions
 
     public function welcome(Community $group): ?string
     {
-        return config('starter-groups.'.$group->getAttribute('slug').'.welcome');
+        return $group->getAttribute('welcome') ?: config('starter-groups.'.$group->getAttribute('slug').'.welcome');
     }
 
     /** @return array{Community, Membership} */
@@ -185,6 +187,13 @@ final readonly class StarterGroupActions
             ->where('status', 'active')->lockForUpdate()->firstOrFail();
 
         return [$group, $membership];
+    }
+
+    private function guardMuted(Membership $membership, string $errorKey): void
+    {
+        if ($membership->getAttribute('muted_at') !== null) {
+            throw ValidationException::withMessages([$errorKey => 'A moderator has paused your posting in this group.']);
+        }
     }
 
     private function findOwnedDiscussion(Community $group, Profile $profile, string $discussionId): GroupDiscussion

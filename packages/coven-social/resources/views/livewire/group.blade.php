@@ -44,16 +44,56 @@
                         <button type="button" wire:click="join" wire:loading.attr="disabled" wire:target="join"
                                 class="inline-flex items-center gap-2 rounded-full bg-action px-4 py-2 text-sm font-medium text-on-ink transition-colors hover:bg-action-hover disabled:opacity-60">
                             <x-coven::icon name="loader" class="size-4 animate-spin" wire:loading wire:target="join" />
-                            {{ __('Join group') }}
+                            {{ $isPrivate ? __('Request to join') : __('Join group') }}
                         </button>
+                    @elseif ($isPending)
+                        <span class="inline-flex items-center gap-1.5 rounded-full bg-warm-soft px-3 py-1.5 text-sm font-medium text-warm-text">
+                            <x-coven::icon name="clock" class="size-4" /> {{ __('Request sent') }}
+                        </span>
                     @endif
                 </div>
                 <h1 class="mt-3 font-display text-[1.6rem] leading-tight font-medium tracking-[-0.01em] text-ink">{{ $model->name }}</h1>
+                @if ($isPrivate)
+                    <p class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-surface-sunken px-2.5 py-1 text-xs font-medium text-ink-muted">
+                        <x-coven::icon name="lock" class="size-3.5" /> {{ __('Private group') }}
+                    </p>
+                @endif
                 <p class="mt-1.5 text-[0.95rem] leading-relaxed text-ink-muted">{{ $model->description }}</p>
             </div>
         </header>
 
-        @if ($isMember)
+        @if ($canModerate)
+            <nav aria-label="{{ __('Group moderation') }}" class="flex flex-wrap items-center gap-1.5 rounded-card border border-line/80 bg-surface px-3 py-2.5">
+                <span class="inline-flex items-center gap-1.5 px-2 text-xs font-medium tracking-[0.08em] text-ink-muted uppercase">
+                    <x-coven::icon name="shield" class="size-3.5" /> {{ __('Moderating') }}
+                </span>
+                @foreach (['discussions' => __('Discussions'), 'requests' => __('Requests'), 'members' => __('Members'), 'reports' => __('Reports')] as $key => $label)
+                    <button type="button" wire:click="$set('tab', '{{ $key }}')" aria-pressed="{{ $tab === $key ? 'true' : 'false' }}"
+                            @class([
+                                'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors duration-200',
+                                'bg-ink text-on-ink' => $tab === $key,
+                                'text-ink-muted hover:bg-surface-sunken/70 hover:text-ink' => $tab !== $key,
+                            ])>
+                        {{ $label }}
+                        @if ($key === 'requests' && count($pending) > 0)
+                            <span class="rounded-full bg-warm px-1.5 text-xs text-on-ink tabular-nums">{{ count($pending) }}</span>
+                        @elseif ($key === 'reports' && $openReports > 0)
+                            <span class="rounded-full bg-warm px-1.5 text-xs text-on-ink tabular-nums">{{ $openReports }}</span>
+                        @endif
+                    </button>
+                @endforeach
+            </nav>
+
+            @if ($tab === 'requests')
+                @include('coven::livewire.group-moderation.requests')
+            @elseif ($tab === 'members')
+                @include('coven::livewire.group-moderation.members')
+            @elseif ($tab === 'reports')
+                @include('coven::livewire.group-moderation.reports')
+            @endif
+        @endif
+
+        @if ($isMember && $tab === 'discussions')
             {{-- Pinned welcome thread. --}}
             <details class="group/welcome rounded-card border border-line/80 bg-surface" @if ($replies->isEmpty()) open @endif>
                 <summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 sm:px-5 [&::-webkit-details-marker]:hidden">
@@ -72,10 +112,18 @@
                                 <li wire:key="welcome-reply-{{ $item->id }}" class="rounded-2xl bg-canvas/70 px-3.5 py-3">
                                     <div class="flex items-start justify-between gap-2">
                                         <x-coven::author :profile="$item->profile" :viewable="isset($viewableAuthors[$item->profile_id])" :time="$item->created_at" :is-you="$item->profile_id === $viewerId" />
-                                        @if ($item->profile_id !== $viewerId)
-                                            <x-coven::safety-menu type="reply" :id="$item->id" :handle="$item->profile->handle"
-                                                :name="$item->profile->getRelation('user')?->getAttribute('name') ?: $item->profile->handle" class="-my-1.5 -mr-1.5 shrink-0" />
-                                        @endif
+                                        <div class="flex shrink-0 items-center">
+                                            @if ($canModerate)
+                                                <button type="button" wire:click="removeReply('{{ $item->id }}')" wire:confirm="{{ __('Remove this reply for everyone? This cannot be undone.') }}"
+                                                        class="inline-flex size-9 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-warm-soft hover:text-warm-text">
+                                                    <x-coven::icon name="trash" class="size-4" /><span class="sr-only">{{ __('Remove reply') }}</span>
+                                                </button>
+                                            @endif
+                                            @if ($item->profile_id !== $viewerId)
+                                                <x-coven::safety-menu type="reply" :id="$item->id" :handle="$item->profile->handle"
+                                                    :name="$item->profile->getRelation('user')?->getAttribute('name') ?: $item->profile->handle" class="-my-1.5 -mr-1.5" />
+                                            @endif
+                                        </div>
                                     </div>
                                     <p class="mt-2 text-[0.98rem] leading-relaxed break-words whitespace-pre-line text-ink">{{ $item->body }}</p>
                                 </li>
@@ -86,7 +134,12 @@
                 </div>
             </details>
 
+            @if ($viewerMuted)
+                <p class="rounded-card border border-warm/40 bg-warm-soft/50 px-5 py-4 text-[0.95rem] text-warm-text" role="status">{{ __('A moderator has paused your posting in this group. You can still read along.') }}</p>
+            @endif
+
             {{-- Start a discussion, folded until wanted. --}}
+            @unless ($viewerMuted)
             <section x-data="{ open: @js($errors->has('draftTitle') || $errors->has('draftBody')) }" aria-labelledby="start-discussion"
                      class="rounded-card border border-line/80 bg-surface transition-shadow" x-bind:class="open && 'shadow-soft'">
                 <button type="button" x-show="! open" x-on:click="open = true; $nextTick(() => $refs.title.focus())"
@@ -121,6 +174,7 @@
                     </div>
                 </form>
             </section>
+            @endunless
 
             <section aria-labelledby="discussions-heading" class="space-y-2.5">
                 <h2 id="discussions-heading" class="px-1 pt-2 text-xs font-medium tracking-[0.08em] text-ink-muted uppercase">{{ __('Discussions') }}</h2>
@@ -137,7 +191,13 @@
                         <p class="mt-1 line-clamp-2 text-[0.95rem] leading-relaxed text-ink-muted">{{ $item->body }}</p>
                         <div class="relative z-10 mt-3 flex items-center justify-between gap-3">
                             <x-coven::author :profile="$item->profile" :viewable="isset($viewableAuthors[$item->profile_id])" :time="$item->created_at" :is-you="$item->profile_id === $viewerId" />
-                            <span class="inline-flex shrink-0 items-center gap-1 text-xs text-ink-muted">
+                            <span class="inline-flex shrink-0 items-center gap-2 text-xs text-ink-muted">
+                                @if ($canModerate)
+                                    <button type="button" wire:click="removeDiscussion('{{ $item->getKey() }}')" wire:confirm="{{ __('Remove this discussion and all its replies for everyone? This cannot be undone.') }}"
+                                            class="inline-flex items-center gap-1 rounded-full px-2 py-1 transition-colors hover:bg-warm-soft hover:text-warm-text">
+                                        <x-coven::icon name="trash" class="size-3.5" /> {{ __('Remove') }}
+                                    </button>
+                                @endif
                                 <x-coven::icon name="message" class="size-3.5" />
                                 {{ trans_choice('{0} No replies yet|{1} 1 reply|[2,*] :count replies', $item->replies_count) }}
                             </span>
@@ -161,8 +221,22 @@
                     </div>
                 @endif
             </section>
+        @elseif ($isMember)
+            {{-- A moderator is looking at another tab. --}}
+        @elseif ($isPending)
+            <div class="flex flex-col items-center rounded-card border border-dashed border-warm/50 px-6 py-10 text-center" role="status">
+                <span class="inline-flex size-12 items-center justify-center rounded-full bg-warm-soft text-warm-text"><x-coven::icon name="clock" class="size-5" /></span>
+                <h2 class="mt-4 font-display text-lg font-medium text-ink">{{ __('Your request is waiting') }}</h2>
+                <p class="mt-1.5 max-w-sm text-[0.95rem] leading-relaxed text-ink-muted">{{ __('A moderator will look at it soon. Once you are in, you can read and join the conversation.') }}</p>
+            </div>
         @elseif ($hasOtherStatus)
             <p class="rounded-card border border-line/80 bg-surface px-5 py-4 text-[0.95rem] text-ink-muted">{{ __('Discussions are open to active group members.') }}</p>
+        @elseif ($isPrivate)
+            <div class="flex flex-col items-center rounded-card border border-dashed border-line-strong/70 px-6 py-10 text-center">
+                <span class="inline-flex size-12 items-center justify-center rounded-full bg-calm-soft text-calm-text"><x-coven::icon name="lock" class="size-5" /></span>
+                <h2 class="mt-4 font-display text-lg font-medium text-ink">{{ __('A private group') }}</h2>
+                <p class="mt-1.5 max-w-sm text-[0.95rem] leading-relaxed text-ink-muted">{{ __('Request to join and a moderator will let you in. Conversations stay with members.') }}</p>
+            </div>
         @else
             <div class="flex flex-col items-center rounded-card border border-dashed border-line-strong/70 px-6 py-10 text-center">
                 <span class="inline-flex size-12 items-center justify-center rounded-full bg-calm-soft text-calm-text"><x-coven::icon name="lock" class="size-5" /></span>

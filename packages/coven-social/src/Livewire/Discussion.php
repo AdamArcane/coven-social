@@ -9,6 +9,7 @@ use Coven\Social\Encouragement\People;
 use Coven\Social\Encouragement\ReplyWish;
 use Coven\Social\Encouragement\ReplyWishes;
 use Coven\Social\Encouragement\WarmThoughts;
+use Coven\Social\Groups\GroupModeration;
 use Coven\Social\Support\GroupStyle;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -113,6 +114,18 @@ final class Discussion extends Component
         $this->redirectRoute('coven.groups.show', ['group' => $this->group], navigate: true);
     }
 
+    public function removeAsModerator(StarterGroupActions $groups, GroupModeration $moderation): void
+    {
+        $moderation->removeDiscussion(auth()->user(), $groups->group($this->group), $this->discussion);
+
+        $this->redirectRoute('coven.groups.show', ['group' => $this->group], navigate: true);
+    }
+
+    public function removeReply(string $replyId, StarterGroupActions $groups, GroupModeration $moderation): void
+    {
+        $moderation->removeReply(auth()->user(), $groups->group($this->group), $replyId);
+    }
+
     /** After blocking its author the discussion is hidden from you; go back to the group. */
     #[On('coven-safety-changed')]
     public function safetyChanged(StarterGroupActions $groups): void
@@ -124,7 +137,7 @@ final class Discussion extends Component
         }
     }
 
-    public function render(StarterGroupActions $groups, ReplyWishes $wishes, WarmThoughts $warmThoughts): View
+    public function render(StarterGroupActions $groups, ReplyWishes $wishes, WarmThoughts $warmThoughts, GroupModeration $moderation): View
     {
         $viewer = $this->viewer();
         $group = $this->ensureMember($groups);
@@ -138,6 +151,7 @@ final class Discussion extends Component
             'style' => GroupStyle::for($group->slug),
             'post' => $post,
             'ownsPost' => $ownsPost,
+            'canModerate' => $moderation->canModerate(auth()->user(), $group),
             'authorName' => People::name($post->profile),
             'wish' => $wishes->of(ReplyWishes::DISCUSSION, $id),
             'canWarm' => ! $ownsPost && Gate::allows('social-network.engagement.create', [$viewer]),

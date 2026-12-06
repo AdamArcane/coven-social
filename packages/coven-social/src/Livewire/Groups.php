@@ -31,6 +31,7 @@ final class Groups extends Component
             'slug' => $group->slug,
             'name' => $group->name,
             'description' => $group->description,
+            'private' => $group->visibility !== 'public',
             'status' => $statuses->get($group->getKey()),
             'style' => GroupStyle::for($group->slug),
         ]);

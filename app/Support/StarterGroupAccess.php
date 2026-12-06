@@ -14,7 +14,10 @@ final class StarterGroupAccess
     /** @return Builder<Community> */
     public static function groups(): Builder
     {
-        return Community::query()->where('visibility', 'public')->whereIn('slug', array_keys(config('starter-groups')));
+        return Community::query()->where(function (Builder $groups): void {
+            $groups->where(fn (Builder $starter) => $starter->where('visibility', 'public')->whereIn('slug', array_keys(config('starter-groups'))))
+                ->orWhere('managed', true);
+        });
     }
 
     /** @return Builder<Membership> */

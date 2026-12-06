@@ -45,6 +45,12 @@
                             </button>
                         </div>
                     @else
+                        @if ($canModerate)
+                            <button type="button" wire:click="removeAsModerator" wire:confirm="{{ __('Remove this discussion and all its replies for everyone? This cannot be undone.') }}"
+                                    class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-ink-muted transition-colors hover:bg-warm-soft hover:text-warm-text">
+                                <x-coven::icon name="trash" class="size-4" /><span class="sr-only sm:not-sr-only">{{ __('Remove') }}</span>
+                            </button>
+                        @endif
                         <x-coven::safety-menu type="discussion" :id="$post->id" :handle="$post->profile->handle"
                             :name="$post->profile->getRelation('user')?->getAttribute('name') ?: $post->profile->handle" class="-mr-2 shrink-0" />
                     @endif
@@ -82,10 +88,18 @@
                         <li wire:key="reply-{{ $item->id }}" class="animate-settle rounded-card border border-line/70 bg-surface px-4 py-3.5 sm:px-5">
                             <div class="flex items-start justify-between gap-2">
                                 <x-coven::author :profile="$item->profile" :viewable="isset($viewableAuthors[$item->profile_id])" :time="$item->created_at" :is-you="$item->profile_id === $viewerId" />
-                                @if ($item->profile_id !== $viewerId)
-                                    <x-coven::safety-menu type="reply" :id="$item->id" :handle="$item->profile->handle"
-                                        :name="$item->profile->getRelation('user')?->getAttribute('name') ?: $item->profile->handle" class="-my-1.5 -mr-2 shrink-0" />
-                                @endif
+                                <div class="flex shrink-0 items-center">
+                                    @if ($canModerate)
+                                        <button type="button" wire:click="removeReply('{{ $item->id }}')" wire:confirm="{{ __('Remove this reply for everyone? This cannot be undone.') }}"
+                                                class="inline-flex size-9 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-warm-soft hover:text-warm-text">
+                                            <x-coven::icon name="trash" class="size-4" /><span class="sr-only">{{ __('Remove reply') }}</span>
+                                        </button>
+                                    @endif
+                                    @if ($item->profile_id !== $viewerId)
+                                        <x-coven::safety-menu type="reply" :id="$item->id" :handle="$item->profile->handle"
+                                            :name="$item->profile->getRelation('user')?->getAttribute('name') ?: $item->profile->handle" class="-my-1.5 -mr-2" />
+                                    @endif
+                                </div>
                             </div>
                             <p class="mt-2 text-[0.98rem] leading-relaxed break-words whitespace-pre-line text-ink sm:pl-[2.6rem]">{{ $item->body }}</p>
                         </li>

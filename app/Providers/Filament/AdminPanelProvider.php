@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\PanelNavigation;
 use App\Support\ThemeColors;
 use BezhanSalleh\FilamentShield\Middleware\SyncShieldTenant;
+use Coven\Social\Filament\Groups\GroupResource;
 use Coven\Social\Filament\ManageDonations;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
@@ -46,11 +47,13 @@ class AdminPanelProvider extends PanelProvider
             ->navigationGroups([
                 'Overview',
                 'People & Access',
+                'Community',
                 'Operations',
                 'Settings',
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
+            ->resources([GroupResource::class])
             ->pages([
                 Dashboard::class,
                 ManageDonations::class,

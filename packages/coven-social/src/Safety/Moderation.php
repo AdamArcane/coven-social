@@ -23,6 +23,23 @@ final class Moderation
     public function decide(Authenticatable $moderator, Report $report, string $action, ?string $note = null): void
     {
         abort_unless(Moderators::allows($moderator), 403);
+
+        $this->settle($moderator, $report, $action, $note);
+    }
+
+    /**
+     * A group moderator settling a report about something said in their own group. The caller has
+     * already checked the report belongs to that group; suspending is never available here.
+     */
+    public function decideInGroup(Authenticatable $moderator, Report $report, string $action, ?string $note = null): void
+    {
+        abort_unless(in_array($report->target_type, ['discussion', 'reply'], true) && $action !== 'suspend', 422);
+
+        $this->settle($moderator, $report, $action, $note);
+    }
+
+    private function settle(Authenticatable $moderator, Report $report, string $action, ?string $note): void
+    {
         abort_unless(in_array($action, self::ACTIONS, true), 422);
         abort_if($action === 'remove' && ! $this->canRemove($report), 422);
         abort_if($action === 'suspend' && $report->target_author_profile_id === null, 422);
